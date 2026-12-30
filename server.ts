@@ -23,18 +23,48 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Simple per-IP in-memory rate limiting for AI endpoint
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-function checkRateLimit(ip: string, maxReq = 20, windowMs = 60_000): boolean {
+// Conservative in-memory limits for the Gemini free tier.
+// Keep the service below the observed 5 RPM / 20 RPD project limits.
+const perIpRequests = new Map<string, number[]>();
+const globalRequests: number[] = [];
+let dailyRequestCount = 0;
+let dailyWindowStart = new Date().toISOString().slice(0, 10);
+
+function getUtcDay(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function checkAiRateLimit(ip: string): { allowed: boolean; retryAfterSeconds: number; reason?: 'minute' | 'daily' } {
   const now = Date.now();
-  const entry = rateLimitMap.get(ip);
-  if (!entry || now > entry.resetAt) {
-    rateLimitMap.set(ip, { count: 1, resetAt: now + windowMs });
-    return true;
+  const day = getUtcDay();
+  if (day !== dailyWindowStart) {
+    dailyWindowStart = day;
+    dailyRequestCount = 0;
   }
-  if (entry.count >= maxReq) return false;
-  entry.count += 1;
-  return true;
+
+  // Leave headroom for other callers and avoid exhausting Google's daily quota.
+  if (dailyRequestCount >= 18) {
+    const tomorrow = new Date();
+    tomorrow.setUTCHours(24, 0, 0, 0);
+    return { allowed: false, retryAfterSeconds: Math.max(60, Math.ceil((tomorrow.getTime() - now) / 1000)), reason: 'daily' };
+  }
+
+  const recentGlobal = globalRequests.filter((time) => now - time < 60_000);
+  globalRequests.splice(0, globalRequests.length, ...recentGlobal);
+  const recentIp = (perIpRequests.get(ip) ?? []).filter((time) => now - time < 60_000);
+
+  if (recentGlobal.length >= 4) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((60_000 - (now - recentGlobal[0])) / 1000)), reason: 'minute' };
+  }
+  if (recentIp.length >= 4) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((60_000 - (now - recentIp[0])) / 1000)), reason: 'minute' };
+  }
+
+  globalRequests.push(now);
+  recentIp.push(now);
+  perIpRequests.set(ip, recentIp);
+  dailyRequestCount += 1;
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 const ai = new GoogleGenAI({
@@ -61,8 +91,19 @@ app.post('/api/ai/research', async (req, res) => {
   const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
     .split(',')[0]
     .trim();
-  if (!checkRateLimit(clientIp)) {
-    res.status(429).json({ error: 'Rate limit exceeded. Please wait a moment and try again.' });
+  const limit = checkAiRateLimit(clientIp);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    res.status(429).json({
+      error: limit.reason === 'daily'
+        ? 'تم بلوغ الحد اليومي المجاني لخدمة الذكاء الاصطناعي. يرجى المحاولة بعد تجدد الحصة.'
+        : 'عدد الاستفسارات مرتفع حالياً. يرجى الانتظار قليلاً ثم إعادة المحاولة.',
+      details: limit.reason === 'daily'
+        ? 'Daily free-tier safety limit reached.'
+        : 'Please wait before sending another request.',
+      retryAfterSeconds: limit.retryAfterSeconds,
+      retryable: true,
+    });
     return;
   }
 
