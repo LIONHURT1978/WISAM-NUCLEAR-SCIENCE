@@ -1,0 +1,6 @@
+{
+  "name": "WISAM NUCLEAR SCIENCE",
+  "description": "الموسوعة العالمية للعلوم النووية والمفاعلات والطاقة والتقنيات النووية — منصة أكاديمية متعددة اللغات مع مختبر افتراضي ثلاثي الأبعاد وباحث علمي ذكي.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,449 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'wisamfeed@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation Blueprints (no resource/existing references inside helpers)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredLang', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'institution', 'specialization', 'preferredLang', 'bio', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.preferredLang in ['ar', 'en', 'fr', 'de', 'ru', 'zh', 'ja'] &&
+        (!('institution' in data) || (data.institution is string && data.institution.size() <= 160)) &&
+        (!('specialization' in data) || (data.specialization is string && data.specialization.size() <= 120)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 600)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data, userId) {
+      return data.keys().hasAll(['userId', 'itemType', 'itemId', 'title', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'itemType', 'itemId', 'title', 'listName', 'createdAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.itemType in ['article', 'paper', 'university', 'organization', 'glossary'] &&
+        data.itemId is string && isValidId(data.itemId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        (!('listName' in data) || (data.listName is string && data.listName.size() <= 100)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReadingList(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'itemCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'name', 'description', 'itemCount', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        data.itemCount is int && data.itemCount >= 0 && data.itemCount <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudyNote(data, userId) {
+      return data.keys().hasAll(['userId', 'targetId', 'targetTitle', 'content', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'targetId', 'targetTitle', 'content', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.targetTitle is string && data.targetTitle.size() >= 1 && data.targetTitle.size() <= 240 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCourseProgress(data, userId) {
+      return data.keys().hasAll(['userId', 'courseId', 'courseTitle', 'completedLessons', 'totalLessons', 'quizScore', 'passed', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'courseId', 'courseTitle', 'completedLessons', 'totalLessons', 'quizScore', 'certificateCode', 'passed', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.courseId is string && isValidId(data.courseId) &&
+        data.courseTitle is string && data.courseTitle.size() >= 1 && data.courseTitle.size() <= 200 &&
+        data.completedLessons is int && data.completedLessons >= 0 && data.completedLessons <= 100 &&
+        data.totalLessons is int && data.totalLessons >= 1 && data.totalLessons <= 100 &&
+        data.quizScore is int && data.quizScore >= 0 && data.quizScore <= 100 &&
+        (!('certificateCode' in data) || (data.certificateCode is string && data.certificateCode.size() <= 64)) &&
+        data.passed is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidArticle(data) {
+      return data.keys().hasAll(['sectionId', 'titleAr', 'titleEn', 'summaryAr', 'bodyAr', 'contentType', 'reviewStatus', 'status', 'authorName', 'sourceName', 'updatedDate', 'updatedAt']) &&
+        data.keys().hasOnly(['sectionId', 'bookTitle', 'chapterTitle', 'titleAr', 'titleEn', 'summaryAr', 'bodyAr', 'equations', 'contentType', 'reviewStatus', 'status', 'authorName', 'sourceName', 'sourceUrl', 'readTimeMin', 'updatedDate', 'updatedAt']) &&
+        data.sectionId is string && data.sectionId.size() >= 1 && data.sectionId.size() <= 64 &&
+        data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 240 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 240 &&
+        data.summaryAr is string && data.summaryAr.size() >= 1 && data.summaryAr.size() <= 1000 &&
+        data.bodyAr is string && data.bodyAr.size() >= 1 && data.bodyAr.size() <= 16000 &&
+        (!('bookTitle' in data) || (data.bookTitle is string && data.bookTitle.size() <= 180)) &&
+        (!('chapterTitle' in data) || (data.chapterTitle is string && data.chapterTitle.size() <= 180)) &&
+        (!('equations' in data) || (data.equations is list && data.equations.size() <= 12 && (data.equations.size() == 0 || data.equations[0] is string))) &&
+        data.contentType in ['academic', 'educational'] &&
+        data.reviewStatus in ['peer-reviewed', 'verified-editorial', 'pending'] &&
+        data.status in ['published', 'draft', 'archived'] &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 160 &&
+        data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 180 &&
+        (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 500)) &&
+        (!('readTimeMin' in data) || (data.readTimeMin is int && data.readTimeMin >= 1 && data.readTimeMin <= 180)) &&
+        data.updatedDate is string && data.updatedDate.size() <= 32 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'sectionId', 'title', 'summary', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['authorId', 'authorName', 'sectionId', 'title', 'summary', 'sourceUrl', 'status', 'reviewerNote', 'createdAt', 'updatedAt']) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+        data.sectionId is string && data.sectionId.size() >= 1 && data.sectionId.size() <= 64 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 240 &&
+        data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 1200 &&
+        (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 500)) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('reviewerNote' in data) || (data.reviewerNote is string && data.reviewerNote.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['articleId', 'authorId', 'authorName', 'body', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['articleId', 'authorId', 'authorName', 'body', 'status', 'createdAt']) &&
+        data.articleId is string && isValidId(data.articleId) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 1500 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidResearchPaper(data) {
+      return data.keys().hasAll(['title', 'authors', 'year', 'category', 'repository', 'abstractAr', 'sourceUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'authors', 'institution', 'year', 'category', 'repository', 'abstractAr', 'doi', 'sourceUrl', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 320 &&
+        data.authors is string && data.authors.size() >= 1 && data.authors.size() <= 320 &&
+        (!('institution' in data) || (data.institution is string && data.institution.size() <= 200)) &&
+        data.year is int && data.year >= 1895 && data.year <= 2035 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.repository is string && data.repository.size() >= 1 && data.repository.size() <= 80 &&
+        data.abstractAr is string && data.abstractAr.size() >= 1 && data.abstractAr.size() <= 1500 &&
+        (!('doi' in data) || (data.doi is string && data.doi.size() <= 120)) &&
+        data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 500 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['acronym', 'nameAr', 'nameEn', 'overviewAr', 'websiteUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['acronym', 'nameAr', 'nameEn', 'headquarters', 'foundedYear', 'overviewAr', 'mandateAr', 'websiteUrl', 'updatedAt']) &&
+        data.acronym is string && data.acronym.size() >= 1 && data.acronym.size() <= 32 &&
+        data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 200 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 200 &&
+        (!('headquarters' in data) || (data.headquarters is string && data.headquarters.size() <= 120)) &&
+        (!('foundedYear' in data) || (data.foundedYear is int && data.foundedYear >= 1900 && data.foundedYear <= 2035)) &&
+        data.overviewAr is string && data.overviewAr.size() >= 1 && data.overviewAr.size() <= 2000 &&
+        (!('mandateAr' in data) || (data.mandateAr is string && data.mandateAr.size() <= 2000)) &&
+        data.websiteUrl is string && data.websiteUrl.size() >= 1 && data.websiteUrl.size() <= 400 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUniversity(data) {
+      return data.keys().hasAll(['name', 'countryAr', 'cityAr', 'departmentName', 'officialUrl', 'departmentUrl', 'admissionsUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'countryAr', 'cityAr', 'departmentName', 'officialUrl', 'departmentUrl', 'admissionsUrl', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.countryAr is string && data.countryAr.size() >= 1 && data.countryAr.size() <= 100 &&
+        data.cityAr is string && data.cityAr.size() >= 1 && data.cityAr.size() <= 100 &&
+        data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 240 &&
+        data.officialUrl is string && data.officialUrl.size() >= 1 && data.officialUrl.size() <= 400 &&
+        data.departmentUrl is string && data.departmentUrl.size() >= 1 && data.departmentUrl.size() <= 400 &&
+        data.admissionsUrl is string && data.admissionsUrl.size() >= 1 && data.admissionsUrl.size() <= 400 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGlossaryTerm(data) {
+      return data.keys().hasAll(['termAr', 'termEn', 'level', 'definitionAr', 'updatedAt']) &&
+        data.keys().hasOnly(['termAr', 'termEn', 'level', 'definitionAr', 'equation', 'applicationsAr', 'updatedAt']) &&
+        data.termAr is string && data.termAr.size() >= 1 && data.termAr.size() <= 140 &&
+        data.termEn is string && data.termEn.size() >= 1 && data.termEn.size() <= 140 &&
+        data.level in ['basic', 'intermediate', 'advanced'] &&
+        data.definitionAr is string && data.definitionAr.size() >= 1 && data.definitionAr.size() <= 1500 &&
+        (!('equation' in data) || (data.equation is string && data.equation.size() <= 300)) &&
+        (!('applicationsAr' in data) || (data.applicationsAr is string && data.applicationsAr.size() <= 600)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNewsItem(data) {
+      return data.keys().hasAll(['titleAr', 'summaryAr', 'sourceName', 'sourceUrl', 'date', 'updatedAt']) &&
+        data.keys().hasOnly(['titleAr', 'summaryAr', 'sourceName', 'sourceUrl', 'date', 'updatedAt']) &&
+        data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 240 &&
+        data.summaryAr is string && data.summaryAr.size() >= 1 && data.summaryAr.size() <= 1000 &&
+        data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 160 &&
+        data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 400 &&
+        data.date is string && data.date.size() <= 32 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['announcementActive', 'defaultLang', 'updatedAt']) &&
+        data.keys().hasOnly(['announcementAr', 'announcementActive', 'editorialBannerAr', 'defaultLang', 'updatedAt']) &&
+        data.announcementActive is bool &&
+        data.defaultLang in ['ar', 'en', 'fr', 'de', 'ru', 'zh', 'ja'] &&
+        (!('announcementAr' in data) || (data.announcementAr is string && data.announcementAr.size() <= 400)) &&
+        (!('editorialBannerAr' in data) || (data.editorialBannerAr is string && data.editorialBannerAr.size() <= 400)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorId', 'action', 'target', 'createdAt']) &&
+        data.keys().hasOnly(['actorId', 'actorEmail', 'action', 'target', 'createdAt']) &&
+        data.actorId is string && data.actorId == request.auth.uid &&
+        (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 180)) &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.target is string && data.target.size() >= 1 && data.target.size() <= 240 &&
+        data.createdAt is timestamp;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admin registry (read-only for admins; managed out-of-band in Firebase Console)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Private User Profiles (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerifiedUser() && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerifiedUser() && isValidUserProfile(incoming(), userId) && (
+        (isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'institution', 'specialization', 'preferredLang', 'bio', 'updatedAt'])) ||
+        (isAdmin() &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'institution', 'specialization', 'preferredLang', 'bio', 'updatedAt']))
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isValidId(userId) && isValidId(bookmarkId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(bookmarkId) && isVerifiedUser() && isOwner(userId) &&
+          isValidBookmark(incoming(), userId) && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(bookmarkId) && isVerifiedUser() && isOwner(userId) &&
+          isValidBookmark(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['listName', 'title']);
+        allow delete: if isValidId(userId) && isValidId(bookmarkId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /readingLists/{listId} {
+        allow get: if isValidId(userId) && isValidId(listId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(listId) && isVerifiedUser() && isOwner(userId) &&
+          isValidReadingList(incoming(), userId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(listId) && isVerifiedUser() && isOwner(userId) &&
+          isValidReadingList(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'itemCount', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(listId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(noteId) && isVerifiedUser() && isOwner(userId) &&
+          isValidStudyNote(incoming(), userId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(noteId) && isVerifiedUser() && isOwner(userId) &&
+          isValidStudyNote(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(noteId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /progress/{courseId} {
+        allow get: if isValidId(userId) && isValidId(courseId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(courseId) && isVerifiedUser() && isOwner(userId) &&
+          isValidCourseProgress(incoming(), userId) && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(courseId) && isVerifiedUser() && isOwner(userId) &&
+          isValidCourseProgress(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().courseId == existing().courseId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['completedLessons', 'quizScore', 'certificateCode', 'passed', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(courseId) && isAdmin();
+      }
+    }
+
+    // Encyclopedia Articles (public read for published; admin write)
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(articleId) && isAdmin() && isValidArticle(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(articleId) && isAdmin() && isValidArticle(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['sectionId', 'bookTitle', 'chapterTitle', 'titleAr', 'titleEn', 'summaryAr', 'bodyAr', 'equations', 'contentType', 'reviewStatus', 'status', 'authorName', 'sourceName', 'sourceUrl', 'readTimeMin', 'updatedDate', 'updatedAt']);
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    // User Submissions for Scientific Review
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+      allow create: if isValidId(submissionId) && isVerifiedUser() && isValidSubmission(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(submissionId) && isAdmin() && isValidSubmission(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewerNote', 'updatedAt']);
+      allow delete: if isValidId(submissionId) && isSignedIn() && (
+        (existing().authorId == request.auth.uid && existing().status == 'pending') || isAdmin()
+      );
+    }
+
+    // Moderated Article Comments
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId) && (existing().status == 'approved' || (isSignedIn() && existing().authorId == request.auth.uid) || isAdmin());
+      allow list: if existing().status == 'approved' || (isSignedIn() && existing().authorId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(commentId) && isVerifiedUser() && isValidComment(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(commentId) && isAdmin() && isValidComment(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().articleId == existing().articleId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(commentId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // Scientific Research Papers Metadata
+    match /researchPapers/{paperId} {
+      allow get: if isValidId(paperId);
+      allow list: if true;
+      allow create: if isValidId(paperId) && isAdmin() && isValidResearchPaper(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(paperId) && isAdmin() && isValidResearchPaper(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'authors', 'institution', 'year', 'category', 'repository', 'abstractAr', 'doi', 'sourceUrl', 'updatedAt']);
+      allow delete: if isValidId(paperId) && isAdmin();
+    }
+
+    // International Organizations Directory
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId);
+      allow list: if true;
+      allow create: if isValidId(orgId) && isAdmin() && isValidOrganization(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(orgId) && isAdmin() && isValidOrganization(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['acronym', 'nameAr', 'nameEn', 'headquarters', 'foundedYear', 'overviewAr', 'mandateAr', 'websiteUrl', 'updatedAt']);
+      allow delete: if isValidId(orgId) && isAdmin();
+    }
+
+    // Global Universities Directory
+    match /universities/{univId} {
+      allow get: if isValidId(univId);
+      allow list: if true;
+      allow create: if isValidId(univId) && isAdmin() && isValidUniversity(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(univId) && isAdmin() && isValidUniversity(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'countryAr', 'cityAr', 'departmentName', 'officialUrl', 'departmentUrl', 'admissionsUrl', 'updatedAt']);
+      allow delete: if isValidId(univId) && isAdmin();
+    }
+
+    // Multilingual Nuclear Glossary
+    match /glossary/{termId} {
+      allow get: if isValidId(termId);
+      allow list: if true;
+      allow create: if isValidId(termId) && isAdmin() && isValidGlossaryTerm(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(termId) && isAdmin() && isValidGlossaryTerm(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['termAr', 'termEn', 'level', 'definitionAr', 'equation', 'applicationsAr', 'updatedAt']);
+      allow delete: if isValidId(termId) && isAdmin();
+    }
+
+    // Scientific News
+    match /news/{newsId} {
+      allow get: if isValidId(newsId);
+      allow list: if true;
+      allow create: if isValidId(newsId) && isAdmin() && isValidNewsItem(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(newsId) && isAdmin() && isValidNewsItem(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['titleAr', 'summaryAr', 'sourceName', 'sourceUrl', 'date', 'updatedAt']);
+      allow delete: if isValidId(newsId) && isAdmin();
+    }
+
+    // Public Site Settings & Announcements
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isValidId(settingId) && isAdmin() && isValidSiteSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['announcementAr', 'announcementActive', 'editorialBannerAr', 'defaultLang', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Immutable Admin Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAuditLog(incoming()) && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

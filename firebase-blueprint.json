@@ -1,0 +1,305 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private authenticated user profile information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "specialization": { "type": "string", "maxLength": 120 },
+        "preferredLang": { "type": "string", "enum": ["ar", "en", "fr", "de", "ru", "zh", "ja"] },
+        "bio": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Saved Item Bookmark",
+      "description": "User-saved article, paper, university, or glossary term.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["article", "paper", "university", "organization", "glossary"] },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "listName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemType", "itemId", "title", "createdAt"]
+    },
+    "ReadingList": {
+      "title": "Reading List",
+      "description": "User-curated collection of study references.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 400 },
+        "itemCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "itemCount", "createdAt", "updatedAt"]
+    },
+    "StudyNote": {
+      "title": "Study Note",
+      "description": "Personal study note attached to an encyclopedia entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetTitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetId", "targetTitle", "content", "createdAt", "updatedAt"]
+    },
+    "CourseProgress": {
+      "title": "Course Progress",
+      "description": "User completion record and quiz score for an academic course.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "completedLessons": { "type": "integer" },
+        "totalLessons": { "type": "integer" },
+        "quizScore": { "type": "integer" },
+        "certificateCode": { "type": "string", "maxLength": 64 },
+        "passed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "courseId", "courseTitle", "completedLessons", "totalLessons", "quizScore", "passed", "updatedAt"]
+    },
+    "Article": {
+      "title": "Encyclopedia Article",
+      "description": "Academic encyclopedia entry across the seven nuclear science divisions.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "bookTitle": { "type": "string", "maxLength": 180 },
+        "chapterTitle": { "type": "string", "maxLength": 180 },
+        "titleAr": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "summaryAr": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "bodyAr": { "type": "string", "minLength": 1, "maxLength": 16000 },
+        "equations": { "type": "array", "description": "Bounded list of LaTeX equation strings" },
+        "contentType": { "type": "string", "enum": ["academic", "educational"] },
+        "reviewStatus": { "type": "string", "enum": ["peer-reviewed", "verified-editorial", "pending"] },
+        "status": { "type": "string", "enum": ["published", "draft", "archived"] },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sourceName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "readTimeMin": { "type": "integer" },
+        "updatedDate": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "titleAr", "titleEn", "summaryAr", "bodyAr", "contentType", "reviewStatus", "status", "authorName", "sourceName", "updatedDate", "updatedAt"]
+    },
+    "Submission": {
+      "title": "Content Submission",
+      "description": "User-submitted article or research note pending admin scientific review.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sectionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewerNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "sectionId", "title", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Article Comment",
+      "description": "Moderated academic comment on an encyclopedia article.",
+      "type": "object",
+      "properties": {
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["articleId", "authorId", "authorName", "body", "status", "createdAt"]
+    },
+    "ResearchPaper": {
+      "title": "Research Paper Metadata",
+      "description": "Bibliographic citation record with legal source link and DOI.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "authors": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "institution": { "type": "string", "maxLength": 200 },
+        "year": { "type": "integer" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "repository": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "abstractAr": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "doi": { "type": "string", "maxLength": 120 },
+        "sourceUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "authors", "year", "category", "repository", "abstractAr", "sourceUrl", "updatedAt"]
+    },
+    "Organization": {
+      "title": "International Organization",
+      "description": "Nuclear governance, research, or radiation protection body.",
+      "type": "object",
+      "properties": {
+        "acronym": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "nameAr": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "headquarters": { "type": "string", "maxLength": 120 },
+        "foundedYear": { "type": "integer" },
+        "overviewAr": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "mandateAr": { "type": "string", "maxLength": 2000 },
+        "websiteUrl": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["acronym", "nameAr", "nameEn", "overviewAr", "websiteUrl", "updatedAt"]
+    },
+    "University": {
+      "title": "University Entry",
+      "description": "Global university offering nuclear physics or nuclear engineering programs.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "countryAr": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "cityAr": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "departmentName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "officialUrl": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "departmentUrl": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "admissionsUrl": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "countryAr", "cityAr", "departmentName", "officialUrl", "departmentUrl", "admissionsUrl", "updatedAt"]
+    },
+    "GlossaryTerm": {
+      "title": "Glossary Term",
+      "description": "Multilingual nuclear science term across three depth levels.",
+      "type": "object",
+      "properties": {
+        "termAr": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "termEn": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "level": { "type": "string", "enum": ["basic", "intermediate", "advanced"] },
+        "definitionAr": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "equation": { "type": "string", "maxLength": 300 },
+        "applicationsAr": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["termAr", "termEn", "level", "definitionAr", "updatedAt"]
+    },
+    "NewsItem": {
+      "title": "Scientific News Item",
+      "description": "Verified nuclear energy and research news announcement.",
+      "type": "object",
+      "properties": {
+        "titleAr": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "summaryAr": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "sourceName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sourceUrl": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "date": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleAr", "summaryAr", "sourceName", "sourceUrl", "date", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "Site Settings",
+      "description": "Global site announcement, notice, and configuration.",
+      "type": "object",
+      "properties": {
+        "announcementAr": { "type": "string", "maxLength": 400 },
+        "announcementActive": { "type": "boolean" },
+        "editorialBannerAr": { "type": "string", "maxLength": 400 },
+        "defaultLang": { "type": "string", "enum": ["ar", "en", "fr", "de", "ru", "zh", "ja"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementActive", "defaultLang", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Admin Audit Log",
+      "description": "Immutable record of administrative operations.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 180 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "action", "target", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents strictly scoped to owner or admin."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User saved articles, papers, universities, and terms."
+    },
+    "/users/{userId}/readingLists/{listId}": {
+      "schema": { "$ref": "#/entities/ReadingList" },
+      "description": "User-created academic reading lists."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Private user study notes."
+    },
+    "/users/{userId}/progress/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseProgress" },
+      "description": "Course completion progress, quiz scores, and certificates."
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Published nuclear encyclopedia entries."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Pending user-submitted content awaiting admin review."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Moderated comments on encyclopedia entries."
+    },
+    "/researchPapers/{paperId}": {
+      "schema": { "$ref": "#/entities/ResearchPaper" },
+      "description": "Bibliographic research records with legal links."
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "International nuclear organizations database."
+    },
+    "/universities/{univId}": {
+      "schema": { "$ref": "#/entities/University" },
+      "description": "Global nuclear physics and engineering universities."
+    },
+    "/glossary/{termId}": {
+      "schema": { "$ref": "#/entities/GlossaryTerm" },
+      "description": "Multilingual three-tier nuclear terminology dictionary."
+    },
+    "/news/{newsId}": {
+      "schema": { "$ref": "#/entities/NewsItem" },
+      "description": "Curated scientific news feed."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Public site configuration and announcement banner."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable administrative action log."
+    }
+  }
+}
